@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payflow-server-deployment
+  namespace: payflow-production
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: payflow-server
+  template:
+    metadata:
+      labels:
+        app: payflow-server
+    spec:
+      containers:
+      - name: payflow-server
+        image: payflow/server:latest
+        ports:
+        - containerPort: 4000
+        envFrom:
+        - secretRef:
+            name: payflow-secrets
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1024Mi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payflow-server-service
+  namespace: payflow-production
+spec:
+  type: ClusterIP
+  ports:
+  - port: 4000
+    targetPort: 4000
+  selector:
+    app: payflow-server
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payflow-web-deployment
+  namespace: payflow-production
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: payflow-web
+  template:
+    metadata:
+      labels:
+        app: payflow-web
+    spec:
+      containers:
+      - name: payflow-web
+        image: payflow/web:latest
+        ports:
+        - containerPort: 3000
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payflow-web-service
+  namespace: payflow-production
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 3000
+  selector:
+    app: payflow-web

@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: payflow_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: payflow_admin
+      POSTGRES_PASSWORD: PayFlowSecurePass2026!
+      POSTGRES_DB: payflow_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  mongo:
+    image: mongo:7.0
+    container_name: payflow_mongo
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: payflow_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: payflow_server
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: "postgresql://payflow_admin:PayFlowSecurePass2026!@postgres:5432/payflow_db?schema=public"
+      MONGO_URI: "mongodb://mongo:27017/payflow_audits"
+      REDIS_HOST: "redis"
+      REDIS_PORT: 6379
+      JWT_SECRET: "PayFlow_Super_Secure_JWT_Secret_Key_2026_Prod"
+    depends_on:
+      - postgres
+      - mongo
+      - redis
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: payflow_web
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:4000/api/v1"
+    depends_on:
+      - server
+
+volumes:
+  postgres_data:
+  mongo_data:

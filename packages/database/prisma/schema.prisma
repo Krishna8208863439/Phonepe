@@ -1,0 +1,240 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum KycStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum AccountType {
+  SAVINGS
+  CURRENT
+  SALARY
+}
+
+enum TransactionStatus {
+  SUCCESS
+  PENDING
+  FAILED
+  REFUNDED
+  DISPUTED
+}
+
+enum TransactionCategory {
+  TRANSFER
+  MERCHANT
+  RECHARGE
+  BILL_PAYMENT
+  INVESTMENT
+  WALLET_TOPUP
+  REWARD
+}
+
+enum BillCategory {
+  MOBILE_RECHARGE
+  DTH
+  ELECTRICITY
+  WATER
+  GAS
+  FASTAG
+  BROADBAND
+  CREDIT_CARD
+  RENT
+  EDUCATION_FEES
+}
+
+enum InvestmentType {
+  DIGITAL_GOLD
+  MUTUAL_FUND
+  STOCKS
+  FIXED_DEPOSIT
+  INSURANCE
+}
+
+enum DisputeStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id              String        @id @default(uuid())
+  fullName        String
+  email           String        @unique
+  phone           String        @unique
+  avatarUrl       String?
+  pinHash         String?
+  mpinHash        String?
+  kycStatus       KycStatus     @default(UNVERIFIED)
+  panNumber       String?
+  aadhaarLastFour String?
+  is2FAEnabled    Boolean       @default(false)
+  role            String        @default("USER") // USER or ADMIN
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  wallet          Wallet?
+  bankAccounts    BankAccount[]
+  sessions        UserSession[]
+  rechargeBills   RechargeBill[]
+  investments     Investment[]
+  rewards         RewardCard[]
+  disputes        Dispute[]
+  supportTickets  SupportTicket[]
+}
+
+model UserSession {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId    String
+  deviceName  String
+  ipAddress   String
+  userAgent   String
+  isActive    Boolean  @default(true)
+  lastActive  DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+model Wallet {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance     Float    @default(0.0)
+  rewardCoins Int      @default(100)
+  currency    String   @default("INR")
+  isLocked    Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+}
+
+model Bank {
+  id           String        @id @default(uuid())
+  bankName     String
+  code         String        @unique
+  ifscPrefix   String
+  logoUrl      String?
+  isActive     Boolean       @default(true)
+  bankAccounts BankAccount[]
+}
+
+model BankAccount {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bankId        String
+  bank          Bank        @relation(fields: [bankId], references: [id])
+  accountNumber String
+  ifscCode      String
+  accountType   AccountType @default(SAVINGS)
+  isPrimary     Boolean     @default(false)
+  upiPinSet     Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  upiIds        UpiId[]
+}
+
+model UpiId {
+  id            String      @id @default(uuid())
+  bankAccountId String
+  bankAccount   BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  upiHandle     String      @unique // e.g., name@payflow
+  isPrimary     Boolean     @default(true)
+  isLiteEnabled Boolean     @default(false)
+  liteBalance   Float       @default(0.0)
+  createdAt     DateTime    @default(now())
+
+  sentTransactions     Transaction[] @relation("SenderUpi")
+  receivedTransactions Transaction[] @relation("ReceiverUpi")
+}
+
+model Transaction {
+  id             String              @id @default(uuid())
+  referenceNo    String              @unique
+  senderUpiId    String?
+  senderUpi      UpiId?              @relation("SenderUpi", fields: [senderUpiId], references: [id])
+  receiverUpiId  String?
+  receiverUpi    UpiId?              @relation("ReceiverUpi", fields: [receiverUpiId], references: [id])
+  senderName     String
+  receiverName   String
+  amount         Float
+  currency       String              @default("INR")
+  status         TransactionStatus   @default(SUCCESS)
+  category       TransactionCategory @default(TRANSFER)
+  note           String?
+  riskScore      Int                 @default(5) // 0-100 AI Fraud score
+  qrData         String?
+  createdAt      DateTime            @default(now())
+  disputes       Dispute[]
+}
+
+model RechargeBill {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category       BillCategory
+  providerName   String
+  consumerNumber String
+  amount         Float
+  dueDate        DateTime
+  isPaid         Boolean      @default(false)
+  autoPay        Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+}
+
+model Investment {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           InvestmentType
+  assetName      String
+  investedAmount Float
+  currentValue   Float
+  units          Float
+  returnsPct     Float          @default(0.0)
+  updatedAt      DateTime       @updatedAt
+}
+
+model RewardCard {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  cashReward  Float    @default(0.0)
+  coinsReward Int      @default(0)
+  isScratched Boolean  @default(false)
+  couponCode  String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+}
+
+model Dispute {
+  id             String        @id @default(uuid())
+  transactionId  String
+  transaction    Transaction   @relation(fields: [transactionId], references: [id])
+  userId         String
+  user           User          @relation(fields: [userId], references: [id])
+  reason         String
+  status         DisputeStatus @default(OPEN)
+  resolutionNote String?
+  createdAt      DateTime      @default(now())
+}
+
+model SupportTicket {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  subject   String
+  message   String
+  priority  String   @default("NORMAL")
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+}
